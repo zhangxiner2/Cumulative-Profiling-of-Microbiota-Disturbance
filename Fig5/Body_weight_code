@@ -1,0 +1,289 @@
+#小鼠实验   重复测量方差分析
+long_data <- read.table("Bodyweight.txt", header = T, sep = "\t")     #M2 组
+#long_data <- read.table("Bodyweigth1.txt", header = T, sep = "\t")   #M1组
+long_data$Day <- factor(long_data$Day)
+long_data$Group <- factor(long_data$Group)
+long_data$Mice <- factor(long_data$Mice)
+model <- aov(weight ~ Group*Day + Error(Mice/(Group*Day)), data = long_data)
+#Error 结构，aov 函数在进行方差分析时会正确地考虑数据的层次结构和相关性，避免错误地估计误差方差。在这种情况下，将 Error 结构考虑进去后，aov 函数会将总方差分解为几个部分，包括组间方差、组内方差、时间方差、组和时间交互作用方差，以及它们各自对应的误差方差，进而进行更准确的假设检验。
+summary(model)
+Error: Mice
+          Df Sum Sq Mean Sq F value Pr(>F)
+Residuals  5  15.33   3.066               
+
+Error: Mice:Group
+          Df Sum Sq Mean Sq F value Pr(>F)    
+Group      5 216.11   43.22   376.9 <2e-16 ***
+Residuals 25   2.87    0.11                   
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+Error: Mice:Day
+          Df Sum Sq Mean Sq F value  Pr(>F)    
+Day        2  607.6  303.82     888 5.5e-12 ***
+Residuals 10    3.4    0.34                    
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+Error: Mice:Group:Day
+          Df Sum Sq Mean Sq F value Pr(>F)    
+Group:Day 10  121.0  12.103   128.8 <2e-16 ***
+Residuals 50    4.7   0.094                   
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+综上所述，这个结果显示，组（Group）、时间（Day）以及组和时间的交互作用（Group:Day）对体重都有极显著的影响。这意味着在分析这些数据时，不能仅仅考虑组或时间的单独效应，还需要考虑它们之间的相互作用，因为它们共同影响着体重的变化。
+
+#使用emmeans 进行组间的事后比较
+install.packages(c("emmeans", "lme4"))
+library(emmeans)
+library(lme4)
+
+分析在某一Day下不同组别的差异
+# 拟合线性混合模型
+model_lmer <- lmer(weight ~ Group*Day + (1 | Mice), data = long_data)
+
+# 在 day 0 条件下进行组间比较
+emmeans_results_day0 <- emmeans(model_lmer, pairwise ~ Group | Day, at = list(Day = "0"))
+#默认是tukey 矫正的P value，不需要再矫正BH啦
+
+Day = 0:
+ contrast  estimate    SE df t.ratio p.value
+ C - H       0.1333 0.208 85   0.642  0.9874
+ C - HM2     0.3417 0.208 85   1.646  0.5709
+ C - L      -0.3367 0.208 85  -1.622  0.5866
+ C - LM2     0.1433 0.208 85   0.690  0.9826
+ C - M2     -0.3950 0.208 85  -1.903  0.4076
+ H - HM2     0.2083 0.208 85   1.004  0.9155
+ H - L      -0.4700 0.208 85  -2.264  0.2204
+ H - LM2     0.0100 0.208 85   0.048  1.0000
+ H - M2     -0.5283 0.208 85  -2.545  0.1228
+ HM2 - L    -0.6783 0.208 85  -3.268  0.0189
+ HM2 - LM2  -0.1983 0.208 85  -0.955  0.9305
+ HM2 - M2   -0.7367 0.208 85  -3.549  0.0081
+ L - LM2     0.4800 0.208 85   2.312  0.2006
+ L - M2     -0.0583 0.208 85  -0.281  0.9998
+ LM2 - M2   -0.5383 0.208 85  -2.593  0.1101
+
+print(letter_labels)
+ C    H  HM2    L  LM2   M2 
+"ab" "ab"  "a"  "b" "ab"  "b" 
+
+# 在 day 11 条件下进行组间比较
+emmeans_results_day11 <- emmeans(model_lmer, pairwise ~ Group | Day, at = list(Day = "11"))
+#summary(regrid(emmeans_results_day11$contrasts), by = NULL, adjust = "BH")
+Day = 11:
+ contrast  estimate    SE df t.ratio p.value
+ C - H        1.977 0.208 85   9.522  <.0001
+ C - HM2      3.532 0.208 85  17.013  <.0001
+ C - L        1.555 0.208 85   7.491  <.0001
+ C - LM2      3.335 0.208 85  16.066  <.0001
+ C - M2       6.765 0.208 85  32.589  <.0001
+ H - HM2      1.555 0.208 85   7.491  <.0001
+ H - L       -0.422 0.208 85  -2.031  0.3336
+ H - LM2      1.358 0.208 85   6.544  <.0001
+ H - M2       4.788 0.208 85  23.067  <.0001
+ HM2 - L     -1.977 0.208 85  -9.522  <.0001
+ HM2 - LM2   -0.197 0.208 85  -0.947  0.9328
+ HM2 - M2     3.233 0.208 85  15.576  <.0001
+ L - LM2      1.780 0.208 85   8.575  <.0001
+ L - M2       5.210 0.208 85  25.098  <.0001
+ LM2 - M2     3.430 0.208 85  16.523  <.0001
+
+# 在 day 18 条件下进行组间比较
+emmeans_results_day18 <- emmeans(model_lmer, pairwise ~ Group | Day, at = list(Day = "18"))
+#summary(regrid(emmeans_results_day18$contrasts), by = NULL, adjust = "BH")
+Day = 18:
+ contrast  estimate    SE df t.ratio p.value
+ C - H        1.748 0.208 85   8.422  <.0001
+ C - HM2      3.858 0.208 85  18.587  <.0001
+ C - L        1.470 0.208 85   7.081  <.0001
+ C - LM2      4.122 0.208 85  19.855  <.0001
+ C - M2       6.778 0.208 85  32.654  <.0001
+ H - HM2      2.110 0.208 85  10.165  <.0001
+ H - L       -0.278 0.208 85  -1.341  0.7615
+ H - LM2      2.373 0.208 85  11.433  <.0001
+ H - M2       5.030 0.208 85  24.231  <.0001
+ HM2 - L     -2.388 0.208 85 -11.505  <.0001
+ HM2 - LM2    0.263 0.208 85   1.269  0.8011
+ HM2 - M2     2.920 0.208 85  14.067  <.0001
+ L - LM2      2.652 0.208 85  12.774  <.0001
+ L - M2       5.308 0.208 85  25.572  <.0001
+ LM2 - M2     2.657 0.208 85  12.798  <.0001
+
+
+
+分析同一组不同Day在各组之间是否有差异
+# 首先拟合模型
+model <- aov(weight ~ Group*Day + Error(Mice/(Group*Day)), data = long_data)
+# 使用 emmeans 进行条件估计
+emmeans_result <- emmeans(model, pairwise ~ Day | Group)
+emmeans_result$contrasts
+Group = C:
+ contrast      estimate    SE   df t.ratio p.value
+ Day0 - Day11    -6.332 0.212 40.9 -29.809  <.0001
+ Day0 - Day18    -8.788 0.212 40.9 -41.375  <.0001
+ Day11 - Day18   -2.457 0.212 40.9 -11.566  <.0001
+
+Group = H:
+ contrast      estimate    SE   df t.ratio p.value
+ Day0 - Day11    -4.488 0.212 40.9 -21.131  <.0001
+ Day0 - Day18    -7.173 0.212 40.9 -33.772  <.0001
+ Day11 - Day18   -2.685 0.212 40.9 -12.641  <.0001
+
+Group = HM2:
+ contrast      estimate    SE   df t.ratio p.value
+ Day0 - Day11    -3.142 0.212 40.9 -14.791  <.0001
+ Day0 - Day18    -5.272 0.212 40.9 -24.819  <.0001
+ Day11 - Day18   -2.130 0.212 40.9 -10.028  <.0001
+
+Group = L:
+ contrast      estimate    SE   df t.ratio p.value
+ Day0 - Day11    -4.440 0.212 40.9 -20.903  <.0001
+ Day0 - Day18    -6.982 0.212 40.9 -32.869  <.0001
+ Day11 - Day18   -2.542 0.212 40.9 -11.966  <.0001
+
+Group = LM2:
+ contrast      estimate    SE   df t.ratio p.value
+ Day0 - Day11    -3.140 0.212 40.9 -14.783  <.0001
+ Day0 - Day18    -4.810 0.212 40.9 -22.645  <.0001
+ Day11 - Day18   -1.670 0.212 40.9  -7.862  <.0001
+
+Group = M2:
+ contrast      estimate    SE   df t.ratio p.value
+ Day0 - Day11     0.828 0.212 40.9   3.900  0.0010
+ Day0 - Day18    -1.615 0.212 40.9  -7.603  <.0001
+ Day11 - Day18   -2.443 0.212 40.9 -11.503  <.0001
+
+
+
+
+
+$contrasts
+Day = 0:
+ contrast  estimate    SE df t.ratio p.value
+ C - H      -0.3900 0.398 55  -0.979  0.9226
+ C - HM1     0.3467 0.398 55   0.870  0.9520
+ C - L      -0.5283 0.398 55  -1.327  0.7691
+ C - LM1    -0.2650 0.398 55  -0.665  0.9850
+ C - M1     -0.5767 0.398 55  -1.448  0.6980
+ H - HM1     0.7367 0.398 55   1.850  0.4435
+ H - L      -0.1383 0.398 55  -0.347  0.9993
+ H - LM1     0.1250 0.398 55   0.314  0.9996
+ H - M1     -0.1867 0.398 55  -0.469  0.9970
+ HM1 - L    -0.8750 0.398 55  -2.197  0.2558
+ HM1 - LM1  -0.6117 0.398 55  -1.536  0.6431
+ HM1 - M1   -0.9233 0.398 55  -2.318  0.2044
+ L - LM1     0.2633 0.398 55   0.661  0.9854
+ L - M1     -0.0483 0.398 55  -0.121  1.0000
+ LM1 - M1   -0.3117 0.398 55  -0.783  0.9694
+
+Day = 18:
+ contrast  estimate    SE df t.ratio p.value
+ C - H        0.285 0.398 55   0.716  0.9793
+ C - HM1      3.027 0.398 55   7.599  <.0001
+ C - L        1.285 0.398 55   3.226  0.0245
+ C - LM1      4.020 0.398 55  10.094  <.0001
+ C - M1       8.850 0.398 55  22.221  <.0001
+ H - HM1      2.742 0.398 55   6.884  <.0001
+ H - L        1.000 0.398 55   2.511  0.1387
+ H - LM1      3.735 0.398 55   9.378  <.0001
+ H - M1       8.565 0.398 55  21.505  <.0001
+ HM1 - L     -1.742 0.398 55  -4.373  0.0007
+ HM1 - LM1    0.993 0.398 55   2.494  0.1437
+ HM1 - M1     5.823 0.398 55  14.621  <.0001
+ L - LM1      2.735 0.398 55   6.867  <.0001
+ L - M1       7.565 0.398 55  18.994  <.0001
+ LM1 - M1     4.830 0.398 55  12.127  <.0001
+
+
+
+
+
+
+#字母标记
+install.packages("multcompView")
+library(multcompView)
+# 提取 p 值
+p_values <- round(summary(regrid(emmeans_results_day0$contrasts))$p.value, 2)
+# 这里是 6 组之间的两两比较，所以矩阵是 6x6 的下三角矩阵
+group_names <- c("C", "H", "HM2", "L", "LM2", "M2")
+n_groups <- length(group_names)
+p_matrix <- matrix(NA, nrow = n_groups, ncol = n_groups)
+rownames(p_matrix) <- group_names
+colnames(p_matrix) <- group_names
+
+# 填充矩阵的下三角部分（因为是两两比较，结果是对称的）
+k <- 1
+for (i in 1:(n_groups - 1)) {
+  for (j in (i + 1):n_groups) {
+    p_matrix[i, j] <- p_values[k]
+    p_matrix[j, i] <- p_values[k]
+    k <- k + 1
+  }
+}
+# 使用 multcompView 函数生成字母标记
+letter_labels <- multcompView::multcompLetters(p_matrix, compare="<", threshold = 0.01, Letters = letters)
+
+# 查看生成的字母标记
+print(letter_labels)
+
+#其他Day的字母标记类同
+
+
+
+#也可以写个循环
+# 存储不同天数的结果名称
+day_results <- list(emmeans_results_day0, emmeans_results_day11, emmeans_results_day18) 
+day_names <- c("day0", "day11", "day18")  
+
+# 存储最终的字母标记结果
+letter_labels_list <- list()  
+
+# 循环处理不同天数的结果
+for (i in 1:length(day_results)) {
+    # 提取当前天的结果
+    emmeans_result <- day_results[[i]]
+    
+    # 提取 p 值并保留两位小数
+    p_values <- round(summary(regrid(emmeans_result$contrasts))$p.value, 2)
+    
+    # 组名
+    group_names <- c("C", "H", "HM2", "L", "LM2", "M2")
+    n_groups <- length(group_names)
+    
+    # 创建 p 值矩阵
+    p_matrix <- matrix(NA, nrow = n_groups, ncol = n_groups)
+    rownames(p_matrix) <- group_names
+    colnames(p_matrix) <- group_names
+    
+    # 填充矩阵的下三角部分
+    k <- 1
+    for (ii in 1:(n_groups - 1)) {  # 修改：将内层的 i 改为 ii
+        for (j in (ii + 1):n_groups) {
+            p_matrix[ii, j] <- p_values[k]
+            p_matrix[j, ii] <- p_values[k]
+            k <- k + 1
+        }
+    }
+    
+    # 使用 multcompView 函数生成字母标记
+    letter_labels <- multcompView::multcompLetters(p_matrix, compare = "<", threshold = 0.01, Letters = letters) 
+    
+    # 存储当前天的字母标记结果
+    letter_labels_list[[day_names[i]]] <- letter_labels
+}
+
+# 查看生成的字母标记
+print(letter_labels_list)
+$day0
+  C   H HM2   L LM2  M2 
+"a" "a" "a" "a" "a" "a" 
+
+$day11
+  C   H HM2   L LM2  M2 
+"a" "b" "c" "b" "c" "d" 
+
+$day18
+  C   H HM2   L LM2  M2 
+"a" "b" "c" "b" "c" "d"
+
